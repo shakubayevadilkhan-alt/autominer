@@ -25,6 +25,7 @@ public class AutoMiner implements ClientModInitializer {
     private boolean enabled = false;
     private int timer = 0;
     private int wait = 0;
+    private int attempts = 0;
 
     @Override
     public void onInitializeClient() {
@@ -60,23 +61,21 @@ public class AutoMiner implements ClientModInitializer {
                     client.options.sneakKey.setPressed(true);
                     state = State.SNEAK;
                     wait = 10;
+                    attempts = 0;
                 } else {
                     client.options.attackKey.setPressed(true);
                 }
             }
             case SNEAK -> {
-                if (--wait > 0) {
-                    client.options.sneakKey.setPressed(true);
-                    return;
+                client.options.sneakKey.setPressed(true);
+                wait--;
+                // настоящее "нажатие" ПКМ: игра сама обработает клик, как от мыши
+                if (wait <= 0) client.options.useKey.setPressed(true);
+                if (wait <= -3) {
+                    client.options.useKey.setPressed(false);
+                    state = State.WAIT_MENU;
+                    wait = 100; // ждём меню до 5 секунд
                 }
-                HitResult hit = client.crosshairTarget;
-                if (hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK) {
-                    client.interactionManager.interactBlock(client.player, Hand.MAIN_HAND, block);
-                } else {
-                    client.interactionManager.interactItem(client.player, Hand.MAIN_HAND);
-                }
-                state = State.WAIT_MENU;
-                wait = 100; // ждём меню до 5 секунд
             }
             case WAIT_MENU -> {
                 client.options.sneakKey.setPressed(false);
@@ -85,8 +84,13 @@ public class AutoMiner implements ClientModInitializer {
                 if (wait < 85 && client.currentScreen instanceof HandledScreen<?> screen && clickPhase(client, screen)) {
                     say(client, "Фаза выбрана");
                     resume();
+                } else if (client.currentScreen == null && wait < 60 && attempts < 2) {
+                    attempts++;
+                    state = State.SNEAK;
+                    wait = 10;
                 } else if (wait <= 0) {
-                    say(client, "Фаза не найдена, копаю дальше");
+                    say(client, client.currentScreen == null ? "Меню не открылось, копаю дальше"
+                            : "Фаза не найдена, копаю дальше");
                     resume();
                 }
             }
@@ -122,6 +126,7 @@ public class AutoMiner implements ClientModInitializer {
     private static void release(MinecraftClient client) {
         client.options.attackKey.setPressed(false);
         client.options.sneakKey.setPressed(false);
+        client.options.useKey.setPressed(false);
     }
 
     private static void say(MinecraftClient client, String message) {
